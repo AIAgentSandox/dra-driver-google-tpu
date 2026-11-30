@@ -46,6 +46,7 @@ container-multi-arch:
 			docker buildx build \
 			--platform linux/$${arch} \
 			--build-arg ARCH=$${arch} \
+			--build-arg GOLANG_VERSION="$(GOLANG_VERSION)" \
 			--output=type=docker \
 			-t ${REGISTRY}/$(IMAGE)-$${arch}:$(TAG) \
 			--pull \

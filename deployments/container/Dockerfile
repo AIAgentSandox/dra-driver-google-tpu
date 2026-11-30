@@ -12,8 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-ARG GOLANG_VERSION=undefined
-FROM google-go.pkg.dev/golang:1.26.0 as build
+# The make targets pass GOLANG_VERSION from go.mod; this default is for a bare
+# docker build and should match go.mod.
+ARG GOLANG_VERSION=1.26.0
+FROM google-go.pkg.dev/golang:${GOLANG_VERSION} AS build
 
 ARG VERSION=""
 
