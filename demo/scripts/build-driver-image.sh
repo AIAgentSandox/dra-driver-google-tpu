@@ -41,11 +41,14 @@ cd "${CURRENT_DIR}/../.."
 ARCHITECTURES=(amd64 arm64)
 DOCKERFILE="deployments/container/Dockerfile"
 VERSION="${VERSION:-${TAG}}"
+# The Go version comes from go.mod; set GOLANG_VERSION to override it.
+GOLANG_VERSION="${GOLANG_VERSION:-$(awk '/^go /{print $2}' go.mod)}"
 
 echo "REGISTRY=${REGISTRY}"
 echo "IMAGE=${IMAGE}"
 echo "TAG=${TAG}"
 echo "VERSION=${VERSION}"
+echo "GOLANG_VERSION=${GOLANG_VERSION}"
 
 if [[ "${MULTI_ARCH:-}" == "true" ]]; then
   docker buildx inspect img-builder > /dev/null 2>&1 \
@@ -57,6 +60,7 @@ if [[ "${MULTI_ARCH:-}" == "true" ]]; then
       --builder img-builder \
       --platform "linux/${arch}" \
       --build-arg "VERSION=${VERSION}" \
+      --build-arg "GOLANG_VERSION=${GOLANG_VERSION}" \
       --output=type=docker \
       -t "${REGISTRY}/${IMAGE}-${arch}:${TAG}" \
       --pull \
@@ -67,6 +71,7 @@ else
   read -r -a container_tool <<< "${CONTAINER_TOOL}"
   DOCKER_BUILDKIT=1 "${container_tool[@]}" build --pull \
     --build-arg "VERSION=${VERSION}" \
+    --build-arg "GOLANG_VERSION=${GOLANG_VERSION}" \
     --tag "${REGISTRY}/${IMAGE}:${TAG}" \
     -f "${DOCKERFILE}" \
     .

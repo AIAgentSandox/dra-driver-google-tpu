@@ -12,7 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-GOLANG_VERSION ?= 1.26.0
+# The Go version comes from go.mod; override it on the command line if needed.
+GOLANG_VERSION ?= $(shell awk '/^go /{print $$2}' $(CURDIR)/go.mod)
 
 DRIVER_NAME := dra-driver-google-tpu
 MODULE := sigs.k8s.io/$(DRIVER_NAME)
