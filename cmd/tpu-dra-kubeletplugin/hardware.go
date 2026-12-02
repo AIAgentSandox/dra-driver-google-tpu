@@ -17,6 +17,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -54,6 +55,11 @@ var (
 		"0xabcd": true, // Airbrush Combined Paintbox IPU/Oscar Edge TPU (Pixel Neural Core)
 	}
 )
+
+// errNoTPUDetected is returned when the node the driver runs on does not expose
+// any TPU hardware. It is not a fatal condition: the driver is expected to be
+// deployed on heterogeneous clusters where only a subset of nodes has TPUs.
+var errNoTPUDetected = errors.New("no TPU hardware detected on this node")
 
 // tpuHardware describes the TPU chips found on the local host.
 type tpuHardware struct {
