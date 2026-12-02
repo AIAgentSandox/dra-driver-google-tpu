@@ -35,17 +35,29 @@ if ! go mod tidy -diff >"$tmp/tidy.diff"; then
 	fail "go.mod or go.sum is not tidy."
 fi
 
-echo "Checking that vendor/ matches go.mod"
 go mod vendor -o "$tmp/vendor"
-if ! diff -r vendor "$tmp/vendor"; then
-	fail "vendor/ is out of date."
+
+# Check the fresh copy, not vendor/: an ignored file is never committed, so it is
+# missing from vendor/ in CI. This goes before the diff, which would report the
+# file as missing without naming .gitignore as the cause.
+echo "Checking that no vendored file is git-ignored"
+(cd "$tmp" && find vendor -type f) >"$tmp/vendored"
+# git check-ignore exits with 1 when no path is ignored and above 1 on errors.
+rc=0
+git check-ignore --no-index --stdin <"$tmp/vendored" >"$tmp/ignored" || rc=$?
+if [ "$rc" -eq 0 ]; then
+	cat "$tmp/ignored"
+	echo "ERROR: the files above are vendored but git-ignored, so they are never committed." >&2
+	echo "Fix the .gitignore rules that match them, then run 'make vendor' and commit .gitignore and vendor/." >&2
+	exit 1
+elif [ "$rc" -ne 1 ]; then
+	echo "ERROR: git check-ignore failed with exit code $rc." >&2
+	exit 1
 fi
 
-echo "Checking that no vendored file is git-ignored"
-ignored=$(find vendor -type f | git check-ignore --no-index --stdin || true)
-if [ -n "$ignored" ]; then
-	echo "$ignored"
-	fail "the files above are vendored but ignored by .gitignore, so they are never committed."
+echo "Checking that vendor/ matches go.mod"
+if ! diff -r vendor "$tmp/vendor"; then
+	fail "vendor/ is out of date."
 fi
 
 echo "Verifying module checksums"
