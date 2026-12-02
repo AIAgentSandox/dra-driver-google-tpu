@@ -72,7 +72,8 @@ $(GOLANGCI_LINT):
 		VERSION=$(GOLANGCI_LINT_VERSION) \
 		URL=https://raw.githubusercontent.com/golangci/golangci-lint \
 		BINDIR=$(GOLANGCI_LINT_DIR) && \
-	curl -sfL $$URL/$$VERSION/install.sh | sh -s $$VERSION
+	curl -sSfL -o $$BINDIR/install.sh $$URL/$$VERSION/install.sh && \
+	sh $$BINDIR/install.sh $$VERSION
 
 helm-lint:
 	$(HELM) lint --strict deployments/helm/dra-driver-google-tpu
