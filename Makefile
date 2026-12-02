@@ -62,7 +62,7 @@ fmt:
 		| xargs gofmt -s -l -w
 
 lint: $(GOLANGCI_LINT)
-	$(GOLANGCI_LINT) run ./...
+	$(GOLANGCI_LINT) run --timeout 5m ./...
 
 install.lint: $(GOLANGCI_LINT)
 
