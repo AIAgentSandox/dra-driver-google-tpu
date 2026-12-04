@@ -322,6 +322,7 @@ dump_debug_info() {
 
   restore_fake_device "$(tpu_node)" 3
   assert_eventually "" slice_device_taints "$(tpu_node)" accel3
+  assert_eventually "accel0 accel1 accel2 accel3" slice_devices "$(tpu_node)"
 
   # Restore the default driver configuration before subsequent tests
   "$PROJECT_DIR/demo/scripts/install-dra-driver.sh" \
