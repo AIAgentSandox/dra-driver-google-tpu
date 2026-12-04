@@ -468,6 +468,38 @@ Requirements and caveats:
 See [demo/specs/consumable-shares](demo/specs/consumable-shares/) for runnable
 examples.
 
+## Tainting unhealthy TPU chips (alpha)
+
+By default a chip whose device file disappears from the node is left out of the
+ResourceSlice. With the `DeviceTaintUnhealthy` feature gate the driver keeps
+publishing it, with a [device
+taint](https://kubernetes.io/docs/concepts/scheduling-eviction/dynamic-resource-allocation/#device-taints-and-tolerations)
+that says why it cannot be used:
+
+```bash
+helm upgrade -i dra-driver-google-tpu deployments/helm/dra-driver-google-tpu \
+  --set featureGates.DeviceTaintUnhealthy=true
+```
+
+```yaml
+    devices:
+    - name: accel3
+      taints:
+      - key: tpu.google.com/unhealthy
+        value: "true"
+        effect: NoSchedule
+```
+
+The taint is removed when the device file is back. `NoSchedule` keeps new claims
+off the chip and leaves running pods alone. To evict them, create a
+`DeviceTaintRule` with the `NoExecute` effect for the device.
+
+> [!WARNING]
+> Enable this only on a cluster with the `DRADeviceTaints` feature gate, which is
+> on by default since Kubernetes 1.36 (GA in 1.37). Without it the API server
+> drops the taint and **the unhealthy chip looks healthy** to the scheduler. The
+> driver then logs an error that names `DRADeviceTaints`.
+
 ## References
 
 For more information on the DRA Kubernetes feature and developing custom resource drivers, see the following resources:
