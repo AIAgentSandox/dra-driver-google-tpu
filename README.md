@@ -498,8 +498,11 @@ Kubernetes 1.37. On 1.36, enable both the gate and the
 `resource.k8s.io/v1beta2` API.
 
 Only a chip that was present when the plugin started can be tainted. If the
-plugin restarts while the device file is missing, the chip is not published until
-the file is back and the plugin restarts again.
+plugin restarts while some device files are missing, it starts with the chips it
+finds and does not publish the missing ones until their files are back and the
+plugin restarts again. If no device file is found at all, the plugin publishes
+nothing and probes again every minute, so the chips appear once their files are
+back, without a restart.
 
 > [!WARNING]
 > Enable this only on a cluster with the `DRADeviceTaints` feature gate, which is
