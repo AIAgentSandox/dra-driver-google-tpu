@@ -30,8 +30,6 @@ GOLANGCI_LINT := $(GOLANGCI_LINT_DIR)/golangci-lint
 ZIZMOR_VERSION := v1.30.0
 ZIZMOR_DIR := $(CURDIR)/bin/zizmor-$(ZIZMOR_VERSION)
 ZIZMOR := $(ZIZMOR_DIR)/zizmor
-# zizmor runs on the build host, while GOOS defaults to linux here.
-ZIZMOR_HOST = $(shell go env GOHOSTOS)/$(shell go env GOHOSTARCH)
 
 include $(CURDIR)/common.mk
 
@@ -116,23 +114,22 @@ $(VERIFY_BOILERPLATE):
 
 # Run zizmor on .github/workflows/
 verify-zizmor: $(ZIZMOR)
-	@if [ -x "$(ZIZMOR)" ]; then \
-		$(ZIZMOR) .github/workflows/; \
-	else \
-		echo "Skipping verify-zizmor: no zizmor binary for $(ZIZMOR_HOST)."; \
-	fi
+	$(ZIZMOR) .github/workflows/
 
 install.zizmor: $(ZIZMOR)
 
+# zizmor runs on the build host (GOOS defaults to linux here), so the host is
+# detected with uname. An unsupported host is an error: a skipped security
+# check must not look like a passing one.
 $(ZIZMOR):
 	@set -e; \
-	case "$(ZIZMOR_HOST)" in \
-		linux/amd64)  target=x86_64-unknown-linux-gnu  ;; \
-		linux/arm64)  target=aarch64-unknown-linux-gnu ;; \
-		darwin/amd64) target=x86_64-apple-darwin       ;; \
-		darwin/arm64) target=aarch64-apple-darwin      ;; \
-		*) echo "skipping zizmor install: unsupported host $(ZIZMOR_HOST)" >&2; \
-		   mkdir -p $(ZIZMOR_DIR); touch $(ZIZMOR); exit 0 ;; \
+	host="$$(uname -s)/$$(uname -m)"; \
+	case "$$host" in \
+		Linux/x86_64)               target=x86_64-unknown-linux-gnu  ;; \
+		Linux/aarch64|Linux/arm64)  target=aarch64-unknown-linux-gnu ;; \
+		Darwin/x86_64)              target=x86_64-apple-darwin       ;; \
+		Darwin/arm64)               target=aarch64-apple-darwin      ;; \
+		*) echo "no zizmor $(ZIZMOR_VERSION) binary for host $$host" >&2; exit 1 ;; \
 	esac; \
 	tmp=$$(mktemp); \
 	trap 'rm -f "$$tmp"' EXIT; \
