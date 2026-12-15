@@ -236,7 +236,8 @@ func (tm *tpuManager) DeviceNodeContainerEdits(deviceID string) []*cdispec.Devic
 		HostPath:    path.Join(tm.DevDirectory, deviceID),
 		Permissions: "mrw",
 	})
-	// Some generations (v5lite, v5litepod, v5p, v6e) need this extra device too.
+	// Generations whose tpuGeneration.needsVfioContainerNode is set need this
+	// extra device too.
 	if generation, ok := lookupTPUGeneration(tm.tpuGen); ok && generation.needsVfioContainerNode {
 		deviceNodes = append(deviceNodes, &cdispec.DeviceNode{
 			Path:        path.Join(tm.DevDirectory, defaultDeviceID),

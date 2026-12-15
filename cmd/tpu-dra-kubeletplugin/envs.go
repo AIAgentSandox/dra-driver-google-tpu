@@ -119,8 +119,8 @@ func addPodsliceOrSliceEnvs(tpuGen, enableICIResiliency string, requestedChipCou
 		return err
 	}
 
-	// Enable ICI resiliency for the generations that support it (v4, v5p)
-	// on topologies >= 4x4x4.
+	// Enable ICI resiliency for the generations whose
+	// tpuGeneration.iciResiliency is set, on topologies >= 4x4x4.
 	if generation, ok := lookupTPUGeneration(tpuGen); ok && generation.iciResiliency {
 		if cubeOrLarger(topologyDims) {
 			envs[ICIResiliencyEnv] = "true"

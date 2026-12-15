@@ -99,8 +99,9 @@ type tpuGeneration struct {
 	coresPerChip int
 	// wrap is the wraparound rule for TPU_TOPOLOGY_WRAP.
 	wrap wrapRule
-	// iciResiliency is whether TPU_ICI_RESILIENCY is set for topologies of a
-	// 4x4x4 cube or larger (addPodsliceOrSliceEnvs).
+	// iciResiliency is whether ENABLE_ICI_RESILIENCY (ICIResiliencyEnv) is
+	// set, to "true" or "false" per the driver's TPU_ICI_RESILIENCY input, for
+	// slice topologies of a 4x4x4 cube or larger (addPodsliceOrSliceEnvs).
 	iciResiliency bool
 	// needsVfioContainerNode is whether the container also needs the
 	// /dev/vfio/vfio node next to the chips (DeviceNodeContainerEdits).
