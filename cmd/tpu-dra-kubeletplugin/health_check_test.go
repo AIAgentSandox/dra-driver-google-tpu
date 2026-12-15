@@ -17,7 +17,6 @@ limitations under the License.
 package main
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -46,7 +45,7 @@ func TestDeviceExists(t *testing.T) {
 	}
 	hc := NewTPUHealthChecker(AllocatableDevices{}, nil, dir, "v6e", nil)
 
-	present, err := hc.deviceExists(context.Background(), "vfio0")
+	present, err := hc.deviceExists(t.Context(), "vfio0")
 	if err != nil {
 		t.Fatalf("deviceExists(present): %v", err)
 	}
@@ -54,7 +53,7 @@ func TestDeviceExists(t *testing.T) {
 		t.Error("expected existing device to report present")
 	}
 
-	absent, err := hc.deviceExists(context.Background(), "missing")
+	absent, err := hc.deviceExists(t.Context(), "missing")
 	if err != nil {
 		t.Fatalf("deviceExists(absent): %v", err)
 	}

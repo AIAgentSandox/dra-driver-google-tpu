@@ -41,7 +41,7 @@ func driverWithState(t *testing.T, chipCount int, deviceNames ...string) *driver
 
 	state := tpuDeviceState(chipCount, deviceNames...)
 
-	cdi, err := NewCDIHandler(context.Background(), &Config{flags: &Flags{cdiRoot: dir}})
+	cdi, err := NewCDIHandler(t.Context(), &Config{flags: &Flags{cdiRoot: dir}})
 	if err != nil {
 		t.Fatalf("NewCDIHandler: %v", err)
 	}

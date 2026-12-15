@@ -146,7 +146,7 @@ func TestPrepareDevicesIgnoresForeignAllocationResults(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			prepared, err := tt.state.prepareDevices(context.Background(), claimWithResults(tt.results...))
+			prepared, err := tt.state.prepareDevices(t.Context(), claimWithResults(tt.results...))
 			if tt.wantErr {
 				if err == nil {
 					t.Fatalf("prepareDevices() = %d devices, want an error", len(prepared))
@@ -278,7 +278,7 @@ func TestUnprepareDevicesLogTeardown(t *testing.T) {
 			}
 
 			state := &DeviceState{sharesPolicy: tc.policy, tpuLogDir: logDir}
-			if err := state.unprepareDevices(context.Background(), "claim-a", tc.checkpoint); err != nil {
+			if err := state.unprepareDevices(t.Context(), "claim-a", tc.checkpoint); err != nil {
 				t.Fatalf("unprepareDevices: %v", err)
 			}
 
@@ -309,7 +309,7 @@ func TestUnprepareDevicesOnMultiHostNode(t *testing.T) {
 		TopologyLabel:         "4x4x4",
 		AcceleratorCountLabel: "4",
 	}
-	policy := resolveConsumableShares(context.Background(), "4", multiHostLabels)
+	policy := resolveConsumableShares(t.Context(), "4", multiHostLabels)
 	if policy.enabled {
 		t.Fatal("a multi-host node must not resolve to an enabled sharing policy")
 	}
@@ -321,7 +321,7 @@ func TestUnprepareDevicesOnMultiHostNode(t *testing.T) {
 	}
 
 	state := &DeviceState{sharesPolicy: policy, tpuLogDir: logDir}
-	if err := state.unprepareDevices(context.Background(), "claim-a", checkpointWithClaims("claim-a", "claim-b")); err != nil {
+	if err := state.unprepareDevices(t.Context(), "claim-a", checkpointWithClaims("claim-a", "claim-b")); err != nil {
 		t.Fatalf("unprepareDevices: %v", err)
 	}
 
@@ -339,7 +339,7 @@ func newTestDeviceStateWithDirs(t *testing.T, pluginDir, cdiDir string, chipCoun
 	t.Helper()
 	state := tpuDeviceState(chipCount, deviceNames...)
 
-	cdi, err := NewCDIHandler(context.Background(), &Config{flags: &Flags{cdiRoot: cdiDir}})
+	cdi, err := NewCDIHandler(t.Context(), &Config{flags: &Flags{cdiRoot: cdiDir}})
 	if err != nil {
 		t.Fatalf("NewCDIHandler: %v", err)
 	}
@@ -547,7 +547,7 @@ func newDeviceStateFixture(t *testing.T) (*Config, map[string]string, string) {
 func TestNewDeviceState(t *testing.T) {
 	config, labels, devDir := newDeviceStateFixture(t)
 
-	state, err := NewDeviceState(context.Background(), config, labels, devDir, make(chan interface{}, 1), consumableSharesPolicy{})
+	state, err := NewDeviceState(t.Context(), config, labels, devDir, make(chan interface{}, 1), consumableSharesPolicy{})
 	if err != nil {
 		t.Fatalf("NewDeviceState: %v", err)
 	}
@@ -577,7 +577,7 @@ func TestNewDeviceStateReusesExistingCheckpoint(t *testing.T) {
 	config, labels, devDir := newDeviceStateFixture(t)
 
 	// First call creates the checkpoint.
-	state, err := NewDeviceState(context.Background(), config, labels, devDir, make(chan interface{}, 1), consumableSharesPolicy{})
+	state, err := NewDeviceState(t.Context(), config, labels, devDir, make(chan interface{}, 1), consumableSharesPolicy{})
 	if err != nil {
 		t.Fatalf("NewDeviceState (first): %v", err)
 	}
@@ -590,7 +590,7 @@ func TestNewDeviceStateReusesExistingCheckpoint(t *testing.T) {
 	}
 
 	// Second call must take the reuse branch, not clobber the checkpoint.
-	if _, err = NewDeviceState(context.Background(), config, labels, devDir, make(chan interface{}, 1), consumableSharesPolicy{}); err != nil {
+	if _, err = NewDeviceState(t.Context(), config, labels, devDir, make(chan interface{}, 1), consumableSharesPolicy{}); err != nil {
 		t.Fatalf("NewDeviceState (reuse): %v", err)
 	}
 
@@ -621,7 +621,7 @@ func TestUpdateHealth(t *testing.T) {
 			s := tpuDeviceState(1, "tpu0")
 			s.publishchan = make(chan interface{}, 1)
 
-			err := s.UpdateHealth(context.Background(), tt.device, tt.newHealth)
+			err := s.UpdateHealth(t.Context(), tt.device, tt.newHealth)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatalf("UpdateHealth(%q) expected error, got nil", tt.device)

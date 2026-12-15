@@ -17,7 +17,6 @@ limitations under the License.
 package main
 
 import (
-	"context"
 	"os"
 	"strings"
 	"testing"
@@ -29,7 +28,7 @@ import (
 func newTestCDIHandler(t *testing.T) (*CDIHandler, string) {
 	t.Helper()
 	dir := t.TempDir()
-	cdi, err := NewCDIHandler(context.Background(), &Config{flags: &Flags{cdiRoot: dir}})
+	cdi, err := NewCDIHandler(t.Context(), &Config{flags: &Flags{cdiRoot: dir}})
 	if err != nil {
 		t.Fatalf("NewCDIHandler: %v", err)
 	}

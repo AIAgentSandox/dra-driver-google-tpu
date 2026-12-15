@@ -17,7 +17,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -113,7 +112,7 @@ func TestProbeTPUHardware(t *testing.T) {
 			root := t.TempDir()
 			writeFiles(t, root, tt.files)
 
-			got, err := probeTPUHardware(context.Background(), root)
+			got, err := probeTPUHardware(t.Context(), root)
 			if tt.wantNoTPUErr {
 				if !errors.Is(err, errNoTPUDetected) {
 					t.Fatalf("probeTPUHardware() error = %v, want %v", err, errNoTPUDetected)
