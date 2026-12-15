@@ -36,8 +36,8 @@ include $(CURDIR)/common.mk
 CMDS := $(patsubst ./cmd/%/,%,$(sort $(dir $(wildcard ./cmd/*/))))
 CMD_TARGETS := $(patsubst %,cmd-%, $(CMDS))
 
-CHECK_TARGETS := lint helm-lint verify-boilerplate verify-zizmor
-MAKE_TARGETS := binaries build check vendor verify-go-modules fmt test test-e2e cmds coverage install.lint install.zizmor $(CHECK_TARGETS)
+CHECK_TARGETS := lint helm-lint verify-boilerplate verify-go-modules verify-zizmor
+MAKE_TARGETS := binaries build check verify vendor fmt test test-e2e cmds coverage install.lint install.zizmor $(CHECK_TARGETS)
 
 TARGETS := $(MAKE_TARGETS) $(CMD_TARGETS)
 
@@ -68,6 +68,12 @@ $(CMD_TARGETS): cmd-%:
 
 build:
 	GOOS=$(GOOS) go build ./...
+
+# Run the checks CI runs on a pull request, stopping at the first failure.
+# Unit tests are separate: make test.
+verify: $(CHECK_TARGETS)
+
+check: verify
 
 # Update the vendor folder
 vendor:
