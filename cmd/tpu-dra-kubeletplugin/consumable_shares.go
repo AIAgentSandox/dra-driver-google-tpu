@@ -17,6 +17,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -61,7 +62,7 @@ type consumableSharesPolicy struct {
 // devices are published without sharing and Unprepare performs unconditional cleanup.
 // Topology is inspected only when sharing is requested to avoid spurious warnings
 // on unconfigured nodes.
-func resolveConsumableShares(flag string, nodeLabels map[string]string) consumableSharesPolicy {
+func resolveConsumableShares(ctx context.Context, flag string, nodeLabels map[string]string) consumableSharesPolicy {
 	if !featuregates.Enabled(featuregates.ConsumableShares) {
 		return consumableSharesPolicy{}
 	}
@@ -72,9 +73,9 @@ func resolveConsumableShares(flag string, nodeLabels map[string]string) consumab
 	}
 
 	if !isSingleHostNode(nodeLabels) {
-		klog.Warningf("--consumable-shares=%q ignored: TPU chip sharing is only supported "+
+		klog.FromContext(ctx).Info("--consumable-shares ignored: TPU chip sharing is only supported "+
 			"on single-host nodes, and this node is part of a multi-host slice. "+
-			"Devices will be advertised without sharing.", flag)
+			"Devices will be advertised without sharing.", "consumableShares", flag)
 		return consumableSharesPolicy{}
 	}
 

@@ -51,11 +51,13 @@ func NewDriver(ctx context.Context,
 	// Probed once, right at the entry point: a node without a TPU fails fast
 	// here with errNoTPUDetected, and the result is reused below instead of
 	// probing the host again to pick devDir.
-	hardware, err := probeTPUHardware(RootDirectory)
+	logger := klog.FromContext(ctx)
+
+	hardware, err := probeTPUHardware(ctx, RootDirectory)
 	if err != nil {
 		return nil, err
 	}
-	klog.Infof("Found %d TPU chips in %s", hardware.chipCount, hardware.devDirectory)
+	logger.Info("Found TPU chips", "count", hardware.chipCount, "devDirectory", hardware.devDirectory)
 
 	// Fetch node labels.
 	nodeLabels, err := getTPUNodeLabels(ctx, config, hardware)
@@ -64,7 +66,7 @@ func NewDriver(ctx context.Context,
 	}
 
 	if err := ApplyNetworkSettings(); err != nil {
-		klog.Errorf("error applying network settings: %v", err)
+		logger.Error(err, "Error applying network settings")
 	}
 
 	model := nodeLabels[AcceleratorLabel]
@@ -81,20 +83,20 @@ func NewDriver(ctx context.Context,
 
 	// Resolve the sharing policy once, before any state is built, so that the
 	// advertisement and teardown paths cannot disagree about it.
-	sharesPolicy := resolveConsumableShares(config.flags.consumableShares, nodeLabels)
+	sharesPolicy := resolveConsumableShares(ctx, config.flags.consumableShares, nodeLabels)
 	if sharesPolicy.enabled {
 		if sharesPolicy.unlimited {
-			klog.Info("Consumable shares enabled: an unlimited number of claims may share this node's TPU chips")
+			logger.Info("Consumable shares enabled: an unlimited number of claims may share this node's TPU chips")
 		} else {
-			klog.Infof("Consumable shares enabled: up to %d claims may share this node's TPU chips", sharesPolicy.shares)
+			logger.Info("Consumable shares enabled: a limited number of claims may share this node's TPU chips", "shares", sharesPolicy.shares)
 		}
-		klog.Info("Consumable shares requires the DRAConsumableCapacity feature gate on the API server and " +
+		logger.Info("Consumable shares requires the DRAConsumableCapacity feature gate on the API server and " +
 			"scheduler; without it the sharing fields are dropped from published ResourceSlices and claims " +
 			"will not co-schedule")
 	}
 
 	triggerPublishChan := make(chan interface{}, 1)
-	state, err := NewDeviceState(config, nodeLabels, devDir, triggerPublishChan, sharesPolicy)
+	state, err := NewDeviceState(ctx, config, nodeLabels, devDir, triggerPublishChan, sharesPolicy)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +104,7 @@ func NewDriver(ctx context.Context,
 	health := newHealthBroadcaster(state, config.flags.nodeName)
 
 	hc := NewTPUHealthChecker(state.allocatable, state, devDir, tpuGen, health)
-	if err = hc.Start(); err != nil {
+	if err = hc.Start(ctx); err != nil {
 		return nil, fmt.Errorf("healthchecker failed to start")
 	}
 
@@ -141,11 +143,13 @@ func NewDriver(ctx context.Context,
 	// Anyone can trigger republish of resourceSlice by writing to the channel.
 	go driver.republishSlice(ctx, triggerPublishChan)
 
-	klog.Info("Published resourceslice")
+	logger.Info("Published resourceslice")
 	return driver, nil
 }
 
 func (d *driver) GatherStateAndPublish(ctx context.Context) error {
+	logger := klog.FromContext(ctx)
+
 	// Read the DeviceState and build a new resourcev1.ResourceSlice
 	var resourceSlice resourceslice.Slice
 	func() {
@@ -154,7 +158,7 @@ func (d *driver) GatherStateAndPublish(ctx context.Context) error {
 
 		for _, device := range d.deviceState.allocatable {
 			if device.allocatable {
-				klog.Info("Appending Device", device)
+				logger.V(4).Info("Appending device", "device", device.name)
 				dev := device.GetDevice()
 				applyConsumableShares(&dev, d.sharesPolicy)
 				resourceSlice.Devices = append(resourceSlice.Devices, dev)
@@ -176,22 +180,23 @@ func (d *driver) GatherStateAndPublish(ctx context.Context) error {
 
 // republishSlice waits for channel notification to trigger republishing of slice.
 func (d *driver) republishSlice(ctx context.Context, publishObjectChan <-chan interface{}) {
-	klog.Info("republish resource slices now ready.")
-	defer klog.Info("republish resource slices has terminated.")
+	logger := klog.FromContext(ctx)
+	logger.Info("Republish of resource slices is ready")
+	defer logger.Info("Republish of resource slices has terminated")
 
 	for {
 		select {
 		case <-ctx.Done():
-			klog.Info("context cancelled, terminating republishSlices routine")
+			logger.Info("Context cancelled, terminating republishSlices routine")
 			return
 		case _, ok := <-publishObjectChan:
 			if !ok {
-				klog.Info("channel is closed, terminating republishSlices routine")
+				logger.Info("Channel is closed, terminating republishSlices routine")
 				return
 			}
 			// Call GatherDevicesAndPublish.
 			if err := d.GatherStateAndPublish(ctx); err != nil {
-				klog.Errorf("republish operation failed: %v", err)
+				logger.Error(err, "Republish operation failed")
 			}
 		}
 	}
@@ -215,7 +220,7 @@ func (d *driver) HandleError(ctx context.Context, err error, msg string) {
 }
 
 func (d *driver) PrepareResourceClaims(ctx context.Context, claims []*resourceapi.ResourceClaim) (result map[types.UID]kubeletplugin.PrepareResult, err error) {
-	klog.Infof("PrepareResource is called: number of claims: %d", len(claims))
+	klog.FromContext(ctx).V(2).Info("PrepareResourceClaims is called", "numClaims", len(claims))
 	prepareResults := make(map[types.UID]kubeletplugin.PrepareResult)
 
 	for _, claim := range claims {
@@ -226,6 +231,9 @@ func (d *driver) PrepareResourceClaims(ctx context.Context, claims []*resourceap
 }
 
 func (d *driver) nodePrepareResource(ctx context.Context, claim *resourceapi.ResourceClaim) kubeletplugin.PrepareResult {
+	logger := klog.LoggerWithValues(klog.FromContext(ctx), "claim", klog.KObj(claim), "claimUID", claim.UID)
+	ctx = klog.NewContext(ctx, logger)
+
 	prepared, err := d.deviceState.Prepare(ctx, claim)
 	if err != nil {
 		return kubeletplugin.PrepareResult{
@@ -233,12 +241,12 @@ func (d *driver) nodePrepareResource(ctx context.Context, claim *resourceapi.Res
 		}
 	}
 
-	klog.Infof("Returning newly prepared devices for claim '%v': %v", claim.UID, prepared)
+	logger.Info("Prepared claim", "devices", preparedDeviceNames(prepared))
 	return kubeletplugin.PrepareResult{Devices: prepared}
 }
 
 func (d *driver) UnprepareResourceClaims(ctx context.Context, claimRefs []kubeletplugin.NamespacedObject) (map[types.UID]error, error) {
-	klog.Infof("UnPrepareResource is called: number of claims: %d", len(claimRefs))
+	klog.FromContext(ctx).V(2).Info("UnprepareResourceClaims is called", "numClaims", len(claimRefs))
 	unpreparedResults := make(map[types.UID]error)
 
 	for _, claimRef := range claimRefs {
@@ -249,9 +257,23 @@ func (d *driver) UnprepareResourceClaims(ctx context.Context, claimRefs []kubele
 }
 
 func (d *driver) nodeUnprepareResource(ctx context.Context, claimRef kubeletplugin.NamespacedObject) error {
+	logger := klog.LoggerWithValues(klog.FromContext(ctx), "claim", klog.KRef(claimRef.Namespace, claimRef.Name), "claimUID", claimRef.UID)
+	ctx = klog.NewContext(ctx, logger)
+
 	if err := d.deviceState.Unprepare(ctx, string(claimRef.UID)); err != nil {
 		return fmt.Errorf("error unpreparing devices for claim %v: %v", claimRef.UID, err)
 	}
 
+	logger.Info("Unprepared claim")
 	return nil
+}
+
+// preparedDeviceNames returns the names of the prepared devices, which is what
+// identifies them in a log line; the full device carries the CDI device IDs too.
+func preparedDeviceNames(devices []kubeletplugin.Device) []string {
+	names := make([]string, 0, len(devices))
+	for _, device := range devices {
+		names = append(names, device.DeviceName)
+	}
+	return names
 }

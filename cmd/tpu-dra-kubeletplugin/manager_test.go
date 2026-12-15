@@ -17,6 +17,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,7 +46,7 @@ func enumerate(t *testing.T, nodeName, tpuGen string, devNames ...string) Alloca
 		DevDirectory: fakeDevDir(t, devNames...),
 		tpuChipCount: len(devNames),
 	}
-	devs, err := tm.enumerateAllPossibleTpuDevices()
+	devs, err := tm.enumerateAllPossibleTpuDevices(context.Background())
 	if err != nil {
 		t.Fatalf("enumerateAllPossibleTpuDevices: %v", err)
 	}
@@ -167,7 +168,7 @@ func TestEnumerateAllPossibleTpuDevices(t *testing.T) {
 	}
 	tm := &tpuManager{DevDirectory: dir, tpuChipCount: 2, tpuGen: "v4"}
 
-	devices, err := tm.enumerateAllPossibleTpuDevices()
+	devices, err := tm.enumerateAllPossibleTpuDevices(context.Background())
 	if err != nil {
 		t.Fatalf("enumerateAllPossibleTpuDevices: %v", err)
 	}
@@ -177,7 +178,7 @@ func TestEnumerateAllPossibleTpuDevices(t *testing.T) {
 
 	// Count mismatch is an error.
 	tmBad := &tpuManager{DevDirectory: dir, tpuChipCount: 3, tpuGen: "v4"}
-	if _, err := tmBad.enumerateAllPossibleTpuDevices(); err == nil {
+	if _, err := tmBad.enumerateAllPossibleTpuDevices(context.Background()); err == nil {
 		t.Error("expected error when discovered count != expected chip count")
 	}
 }

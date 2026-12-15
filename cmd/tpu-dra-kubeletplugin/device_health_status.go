@@ -128,12 +128,13 @@ func (b *healthBroadcaster) unsubscribe(subscriber chan struct{}) {
 // takes care of translating the reports into the DRAResourceHealth gRPC API
 // version that the kubelet supports.
 func (d *driver) WatchHealthStatus(ctx context.Context, reports chan<- kubeletplugin.DeviceHealthReport) error {
-	klog.V(4).Info("Kubelet subscribed to device health updates")
+	logger := klog.FromContext(ctx)
+	logger.V(4).Info("Kubelet subscribed to device health updates")
 
 	subscriber := d.health.subscribe()
 	defer func() {
 		d.health.unsubscribe(subscriber)
-		klog.V(4).Info("Kubelet unsubscribed from device health updates")
+		logger.V(4).Info("Kubelet unsubscribed from device health updates")
 	}()
 
 	select {

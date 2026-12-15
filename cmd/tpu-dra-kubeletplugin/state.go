@@ -67,19 +67,19 @@ func (s *DeviceState) logDir() string {
 	return libtpuLogDir
 }
 
-func NewDeviceState(config *Config, nodeLabels map[string]string, devDir string, publishChan chan interface{}, sharesPolicy consumableSharesPolicy) (*DeviceState, error) {
-	klog.Info("Creating new DeviceState")
+func NewDeviceState(ctx context.Context, config *Config, nodeLabels map[string]string, devDir string, publishChan chan interface{}, sharesPolicy consumableSharesPolicy) (*DeviceState, error) {
+	klog.FromContext(ctx).V(2).Info("Creating new DeviceState")
 
-	tm, err := NewTPUManager(nodeLabels, devDir)
+	tm, err := NewTPUManager(ctx, nodeLabels, devDir)
 	if err != nil {
 		return nil, fmt.Errorf("error creating the TPU manager: %w", err)
 	}
-	allocatable, err := tm.enumerateAllPossibleTpuDevices()
+	allocatable, err := tm.enumerateAllPossibleTpuDevices(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("error enumerating all possible devices: %v", err)
 	}
 
-	cdi, err := NewCDIHandler(config)
+	cdi, err := NewCDIHandler(ctx, config)
 	if err != nil {
 		return nil, fmt.Errorf("unable to create CDI handler: %v", err)
 	}
@@ -127,6 +127,7 @@ func (s *DeviceState) Prepare(ctx context.Context, claim *resourceapi.ResourceCl
 	s.Lock()
 	defer s.Unlock()
 
+	logger := klog.FromContext(ctx)
 	claimUID := string(claim.UID)
 
 	checkpoint := newCheckpoint()
@@ -136,14 +137,14 @@ func (s *DeviceState) Prepare(ctx context.Context, claim *resourceapi.ResourceCl
 
 	preparedClaims := checkpoint.V1.PreparedClaims
 	if restoredDevices := preparedClaims[claimUID]; restoredDevices != nil {
-		klog.Infof("restoring claim %v from checkpoint", claimUID)
+		logger.Info("Restoring claim from checkpoint")
 		if err := s.cdi.CreateClaimSpecFile(claimUID, restoredDevices); err != nil {
 			return nil, fmt.Errorf("unable to recreate CDI spec file for claim %v from checkpoint: %w", claimUID, err)
 		}
 		return restoredDevices.GetDevices(), nil
 	}
 
-	preparedDevices, err := s.prepareDevices(claim)
+	preparedDevices, err := s.prepareDevices(ctx, claim)
 	if err != nil {
 		return nil, fmt.Errorf("prepare failed for claim %v: %v", claimUID, err)
 	}
@@ -164,6 +165,8 @@ func (s *DeviceState) Unprepare(ctx context.Context, claimUID string) error {
 	s.Lock()
 	defer s.Unlock()
 
+	logger := klog.FromContext(ctx)
+
 	checkpoint := newCheckpoint()
 	if err := s.checkpointManager.GetCheckpoint(DriverPluginCheckpointFile, checkpoint); err != nil {
 		return fmt.Errorf("unable to sync from checkpoint: %v", err)
@@ -171,11 +174,11 @@ func (s *DeviceState) Unprepare(ctx context.Context, claimUID string) error {
 	preparedClaims := checkpoint.V1.PreparedClaims
 
 	if preparedClaims[claimUID] == nil {
-		klog.Infof("unprepare skipped: claim %v not in checkpoint data", claimUID)
+		logger.Info("Unprepare skipped: claim not in checkpoint data")
 		return nil
 	}
 
-	if err := s.unprepareDevices(claimUID, checkpoint); err != nil {
+	if err := s.unprepareDevices(ctx, claimUID, checkpoint); err != nil {
 		return fmt.Errorf("unprepare failed for claim %v: %v", claimUID, err)
 	}
 
@@ -193,7 +196,7 @@ func (s *DeviceState) Unprepare(ctx context.Context, claimUID string) error {
 	return nil
 }
 
-func (s *DeviceState) prepareDevices(claim *resourceapi.ResourceClaim) (PreparedDevices, error) {
+func (s *DeviceState) prepareDevices(ctx context.Context, claim *resourceapi.ResourceClaim) (PreparedDevices, error) {
 	if claim.Status.Allocation == nil {
 		return nil, fmt.Errorf("claim not yet allocated")
 	}
@@ -227,7 +230,7 @@ func (s *DeviceState) prepareDevices(claim *resourceapi.ResourceClaim) (Prepared
 	// config to the set of device allocation results.
 	perDeviceCDIContainerEdits, err := s.getDeviceContainerEdits(results)
 	if err != nil {
-		klog.Error(err)
+		klog.FromContext(ctx).Error(err, "Failed to get the container edits of the claim's devices")
 	}
 	// Walk through each config and its associated device allocation results
 	// and construct the list of prepared devices to return.
@@ -255,11 +258,10 @@ func (s *DeviceState) prepareDevices(claim *resourceapi.ResourceClaim) (Prepared
 // every unprepare is only safe while a single claim can hold the chips. When
 // consumable shares is enabled, the contents are removed by whichever claim is
 // the last one out.
-func (s *DeviceState) unprepareDevices(claimUID string, checkpoint *Checkpoint) error {
+func (s *DeviceState) unprepareDevices(ctx context.Context, claimUID string, checkpoint *Checkpoint) error {
 	logDir := s.logDir()
 	if s.sharesPolicy.enabled && hasOtherPreparedClaims(checkpoint, claimUID) {
-		klog.V(4).Infof("unprepare: TPU chips are still held by other claims, keeping %s for claim %v",
-			logDir, claimUID)
+		klog.FromContext(ctx).V(4).Info("TPU chips are still held by other claims, keeping the libtpu log directory", "logDir", logDir)
 		return nil
 	}
 
@@ -305,7 +307,8 @@ func (s *DeviceState) getDeviceContainerEdits(results []resourceapi.DeviceReques
 	return perDeviceEdits, nil
 }
 
-func (s *DeviceState) UpdateHealth(deviceName string, currentHealth bool) error {
+func (s *DeviceState) UpdateHealth(ctx context.Context, deviceName string, currentHealth bool) error {
+	logger := klog.LoggerWithValues(klog.FromContext(ctx), "device", deviceName)
 	var changed bool
 	var oldHealth bool
 
@@ -326,23 +329,23 @@ func (s *DeviceState) UpdateHealth(deviceName string, currentHealth bool) error 
 			s.allocatable[deviceName] = device
 
 			changed = true
-			klog.Infof("Device %s health changing: %v -> %v", deviceName, oldHealth, currentHealth)
+			logger.Info("Device health changing", "oldHealthy", oldHealth, "healthy", currentHealth)
 		} else {
-			klog.V(4).Infof("Device %s health already %v, no update needed", deviceName, currentHealth)
+			logger.V(4).Info("Device health unchanged, no update needed", "healthy", currentHealth)
 		}
 
 		return nil
 	}()
 
 	if err != nil {
-		klog.Errorf("Failed to update health for %s: %v", deviceName, err)
+		logger.Error(err, "Failed to update device health")
 		return err
 	}
 
 	if changed {
-		klog.Infof("Sending update signal to publishchan for device %s", deviceName)
+		logger.V(4).Info("Sending update signal to publishchan")
 		s.publishchan <- true
-		klog.Infof("Update signal sent successfully for device %s", deviceName)
+		logger.V(4).Info("Update signal sent successfully")
 	}
 
 	return nil

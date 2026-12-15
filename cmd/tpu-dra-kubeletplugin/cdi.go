@@ -17,6 +17,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 
@@ -38,8 +39,8 @@ type CDIHandler struct {
 	cache *cdiapi.Cache
 }
 
-func NewCDIHandler(config *Config) (*CDIHandler, error) {
-	klog.Infof("CDI Spec Directory: %s", config.flags.cdiRoot)
+func NewCDIHandler(ctx context.Context, config *Config) (*CDIHandler, error) {
+	klog.FromContext(ctx).Info("Using the CDI spec directory", "cdiRoot", config.flags.cdiRoot)
 	cache, err := cdiapi.NewCache(
 		cdiapi.WithSpecDirs(config.flags.cdiRoot),
 	)

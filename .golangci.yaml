@@ -13,6 +13,8 @@ linters:
     - ineffassign
     - errcheck
     - govet
+    # Catches odd key/value counts in structured (klog/logr) logging calls.
+    - loggercheck
 formatters:
   enable:
     - gofmt

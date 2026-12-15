@@ -17,6 +17,7 @@
 package main
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -180,7 +181,7 @@ func TestResolveConsumableShares(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			withConsumableSharesGate(t, tc.gate)
 
-			got := resolveConsumableShares(tc.flag, tc.labels)
+			got := resolveConsumableShares(context.Background(), tc.flag, tc.labels)
 			if got != tc.want {
 				t.Errorf("resolveConsumableShares(%q, labels=%v) = %+v, want %+v",
 					tc.flag, tc.labels, got, tc.want)

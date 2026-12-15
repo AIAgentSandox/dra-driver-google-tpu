@@ -17,6 +17,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"time"
@@ -69,23 +70,25 @@ func NewTPUHealthChecker(devices AllocatableDevices, state *DeviceState, devDire
 }
 
 // Start creates a goRoutine that monitors the devDir for changes.
-func (hc *TPUHealthChecker) Start() error {
-	klog.Info("Starting TPU Health Checker")
+func (hc *TPUHealthChecker) Start(ctx context.Context) error {
+	logger := klog.LoggerWithName(klog.FromContext(ctx), "health-checker")
+	ctx = klog.NewContext(ctx, logger)
+	logger.Info("Starting TPU Health Checker", "numDevices", len(hc.devices))
 
 	for name, device := range hc.devices {
-		klog.Infof("Healthchecker receives device %s, device %v+", name, device)
+		logger.V(4).Info("Health checker receives device", "device", name, "allocatable", device.allocatable)
 	}
 
 	go func() {
-		if err := hc.monitorDevDir(); err != nil {
-			klog.Errorf("TPUHealthChecker monitorDevDir error: %v", err)
+		if err := hc.monitorDevDir(ctx); err != nil {
+			logger.Error(err, "TPUHealthChecker monitorDevDir error")
 		}
 	}()
 
 	return nil
 }
 
-func (hc *TPUHealthChecker) deviceExists(deviceId string) (bool, error) {
+func (hc *TPUHealthChecker) deviceExists(ctx context.Context, deviceId string) (bool, error) {
 	deviceIDs := []string{deviceId}
 
 	for _, id := range deviceIDs {
@@ -94,7 +97,7 @@ func (hc *TPUHealthChecker) deviceExists(deviceId string) (bool, error) {
 		} else if os.IsNotExist(err) {
 			return false, nil
 		} else {
-			klog.Errorf("deviceExists check unexpected error: %v", err)
+			klog.FromContext(ctx).Error(err, "deviceExists check unexpected error", "device", id)
 			return false, nil
 		}
 	}
@@ -103,7 +106,8 @@ func (hc *TPUHealthChecker) deviceExists(deviceId string) (bool, error) {
 }
 
 // monitorDevDir monitors the dev/ directory to see if all the TPU devices are present.
-func (hc *TPUHealthChecker) monitorDevDir() error {
+func (hc *TPUHealthChecker) monitorDevDir(ctx context.Context) error {
+	logger := klog.FromContext(ctx)
 	ticker := time.NewTicker(tpuCheckInterval)
 	for {
 		select {
@@ -113,20 +117,20 @@ func (hc *TPUHealthChecker) monitorDevDir() error {
 			return nil
 		case <-ticker.C:
 			for id, d := range hc.devices {
-				val, _ := hc.deviceExists(id)
+				val, _ := hc.deviceExists(ctx, id)
 				if val && !d.allocatable {
-					klog.Infof("Device %s is now healthy.", id)
+					logger.Info("Device is now healthy", "device", id)
 					d.allocatable = true
 					hc.devices[id] = d
-					if err := hc.state.UpdateHealth(id, true); err != nil {
-						klog.Errorf("failed to update health for device %s: %v", id, err)
+					if err := hc.state.UpdateHealth(ctx, id, true); err != nil {
+						logger.Error(err, "Failed to update health", "device", id)
 					}
 				} else if !val && d.allocatable {
-					klog.Warningf("Device %s is now unhealthy.", id)
+					logger.Info("Device is now unhealthy", "device", id)
 					d.allocatable = false
 					hc.devices[id] = d
-					if err := hc.state.UpdateHealth(id, false); err != nil {
-						klog.Errorf("failed to update health for device %s: %v", id, err)
+					if err := hc.state.UpdateHealth(ctx, id, false); err != nil {
+						logger.Error(err, "Failed to update health", "device", id)
 					}
 				}
 			}

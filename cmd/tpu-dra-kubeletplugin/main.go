@@ -208,6 +208,8 @@ func newApp() *cli.App {
 }
 
 func StartPlugin(ctx context.Context, config *Config) error {
+	logger := klog.FromContext(ctx)
+
 	err := os.MkdirAll(config.DriverPluginPath(), 0750)
 	if err != nil {
 		return err
@@ -233,13 +235,13 @@ func StartPlugin(ctx context.Context, config *Config) error {
 	// set.
 	if current, err := os.ReadFile(allowUnsafeInterruptsFile); err == nil {
 		if strings.TrimSpace(string(current)) == "Y" {
-			klog.Infof("unsafe interrupts already allowed")
+			logger.Info("Unsafe interrupts already allowed")
 		} else {
 			// Permission 0644 = readable by all user groups, but writable by this user only.
 			if err := os.WriteFile(allowUnsafeInterruptsFile, []byte("Y"), 0644); err != nil {
 				return fmt.Errorf("unable to allow unsafe interrupts: %w", err)
 			}
-			klog.Infof("successfully allowed unsafe interrupts")
+			logger.Info("Successfully allowed unsafe interrupts")
 		}
 	}
 
@@ -252,7 +254,7 @@ func StartPlugin(ctx context.Context, config *Config) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer func() {
 		if err := driver.Shutdown(ctx); err != nil {
-			klog.Errorf("Unable to cleanly shutdown driver: %v", err)
+			logger.Error(err, "Unable to cleanly shutdown driver")
 		}
 		cancel()
 	}()
@@ -268,7 +270,7 @@ func StartPlugin(ctx context.Context, config *Config) error {
 		if !errors.Is(err, errNoTPUDetected) {
 			return err
 		}
-		klog.Infof("No TPU detected on node %q, retrying in %s. Set --tpu-accelerator if this node does have a TPU.", config.flags.nodeName, noTPURetryPeriod)
+		logger.Info("No TPU detected on node, retrying. Set --tpu-accelerator if this node does have a TPU.", "node", config.flags.nodeName, "retryPeriod", noTPURetryPeriod)
 		select {
 		case <-sigc:
 			return nil

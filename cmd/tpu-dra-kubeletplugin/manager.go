@@ -17,6 +17,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"math/rand"
@@ -71,7 +72,7 @@ type tpuManager struct {
 	tpuLogDir    string
 }
 
-func NewTPUManager(nodeLabels map[string]string, devDirectory string) (*tpuManager, error) {
+func NewTPUManager(ctx context.Context, nodeLabels map[string]string, devDirectory string) (*tpuManager, error) {
 	accelerator := nodeLabels[AcceleratorLabel]
 	acceleratorCount := nodeLabels[AcceleratorCountLabel]
 	topology := nodeLabels[TopologyLabel]
@@ -83,7 +84,7 @@ func NewTPUManager(nodeLabels map[string]string, devDirectory string) (*tpuManag
 		return nil, err
 	}
 
-	klog.Infof("Accelerator count from node labels: %s", acceleratorCount)
+	klog.FromContext(ctx).V(2).Info("Accelerator count from node labels", "acceleratorCount", acceleratorCount)
 	chipCount, err := ChipCount(acceleratorCount)
 	if err != nil {
 		return nil, fmt.Errorf("cannot determine the number of TPU chips of the node, set --tpu-chip-count or the %s label: %w", AcceleratorCountLabel, err)
@@ -173,8 +174,9 @@ func (tm *tpuManager) getTpuInfo(i int, f fs.DirEntry) *AllocatableDevice {
 }
 
 // Discovers all TPU devices available on the local node by walking tpuManager's devDirectory.
-func (tm *tpuManager) enumerateAllPossibleTpuDevices() (AllocatableDevices, error) {
-	klog.Info("Enumerating all possible Tpu Devices")
+func (tm *tpuManager) enumerateAllPossibleTpuDevices(ctx context.Context) (AllocatableDevices, error) {
+	logger := klog.FromContext(ctx)
+	logger.V(2).Info("Enumerating all possible TPU devices", "devDirectory", tm.DevDirectory)
 	// The device naming depends on the kernel interface the chips are bound to,
 	// not on the TPU generation, which may be unknown to this driver.
 	reg := regexp.MustCompile(tpuV4DeviceRegex)
@@ -193,7 +195,7 @@ func (tm *tpuManager) enumerateAllPossibleTpuDevices() (AllocatableDevices, erro
 			continue
 		}
 		if reg.MatchString(f.Name()) {
-			klog.Infof("Found Google TPU %q\n", f.Name())
+			logger.V(4).Info("Found Google TPU", "device", f.Name())
 			device := tm.getTpuInfo(num_devices, f)
 			allocatableDevices[device.name] = device
 			num_devices++
@@ -203,7 +205,7 @@ func (tm *tpuManager) enumerateAllPossibleTpuDevices() (AllocatableDevices, erro
 	if num_devices != tm.tpuChipCount {
 		return nil, fmt.Errorf("found %d TPU devices in %s, the node is expected to have %d chips", num_devices, tm.DevDirectory, tm.tpuChipCount)
 	}
-	klog.Info("Number of devices discovered", num_devices)
+	logger.Info("Discovered TPU devices", "count", num_devices)
 	tm.devices = allocatableDevices
 	return allocatableDevices, nil
 }

@@ -17,6 +17,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -144,8 +145,8 @@ func tpuGenerationFromPCIIDs(device, subsystem string) (string, bool) {
 // /dev/accel<n> device per chip, later ones are bound to vfio-pci and expose
 // one /dev/vfio/<iommu group> device per chip. root is the host root, it is
 // only meant to be overridden by tests.
-func probeTPUHardware(root string) (*tpuHardware, error) {
-	if count := countAccelDevices(filepath.Join(root, devDirectory)); count > 0 {
+func probeTPUHardware(ctx context.Context, root string) (*tpuHardware, error) {
+	if count := countAccelDevices(ctx, filepath.Join(root, devDirectory)); count > 0 {
 		return &tpuHardware{
 			devDirectory: devDirectory,
 			deviceRegex:  accelDeviceRegex,
@@ -153,7 +154,7 @@ func probeTPUHardware(root string) (*tpuHardware, error) {
 		}, nil
 	}
 
-	if count, generation := countVfioTPUDevices(root); count > 0 {
+	if count, generation := countVfioTPUDevices(ctx, root); count > 0 {
 		return &tpuHardware{
 			devDirectory: devDirectoryVfio,
 			deviceRegex:  vfioGroupRegex,
@@ -166,10 +167,10 @@ func probeTPUHardware(root string) (*tpuHardware, error) {
 }
 
 // countAccelDevices counts the /dev/accel<n> devices exposed by the TPU driver.
-func countAccelDevices(devDir string) int {
+func countAccelDevices(ctx context.Context, devDir string) int {
 	entries, err := os.ReadDir(devDir)
 	if err != nil {
-		klog.V(3).Infof("Cannot read %s: %v", devDir, err)
+		klog.FromContext(ctx).V(3).Info("Cannot read the device directory", "dir", devDir, "err", err)
 		return 0
 	}
 	count := 0
@@ -187,10 +188,11 @@ func countAccelDevices(devDir string) int {
 // agreement: it means none of them could be told apart, see
 // tpuGenerationOfIOMMUGroup). Other devices bound to vfio-pci also show up in
 // /dev/vfio and must not be counted as TPU chips.
-func countVfioTPUDevices(root string) (int, string) {
+func countVfioTPUDevices(ctx context.Context, root string) (int, string) {
+	logger := klog.FromContext(ctx)
 	entries, err := os.ReadDir(filepath.Join(root, devDirectoryVfio))
 	if err != nil {
-		klog.V(3).Infof("Cannot read %s: %v", devDirectoryVfio, err)
+		logger.V(3).Info("Cannot read the device directory", "dir", devDirectoryVfio, "err", err)
 		return 0, ""
 	}
 	count := 0
@@ -201,7 +203,7 @@ func countVfioTPUDevices(root string) (int, string) {
 		if entry.IsDir() || !vfioGroupRegex.MatchString(entry.Name()) {
 			continue
 		}
-		gen, ok := tpuGenerationOfIOMMUGroup(root, entry.Name())
+		gen, ok := tpuGenerationOfIOMMUGroup(ctx, root, entry.Name())
 		if !ok {
 			continue
 		}
@@ -215,7 +217,7 @@ func countVfioTPUDevices(root string) (int, string) {
 		}
 	}
 	if mixed {
-		klog.Warningf("IOMMU groups in %s report more than one TPU generation, ignoring all of them", devDirectoryVfio)
+		logger.Info("IOMMU groups report more than one TPU generation, ignoring all of them", "dir", devDirectoryVfio)
 		return count, ""
 	}
 	return count, generation
@@ -227,10 +229,11 @@ func countVfioTPUDevices(root string) (int, string) {
 // to be a TPU of an unrecognized generation rather than ignored, so that a
 // chip this driver predates is still counted; completeLabelsFromHardware (see
 // util.go) then falls back to the usual sources for its accelerator string.
-func tpuGenerationOfIOMMUGroup(root, group string) (string, bool) {
+func tpuGenerationOfIOMMUGroup(ctx context.Context, root, group string) (string, bool) {
+	logger := klog.FromContext(ctx)
 	devices, err := os.ReadDir(filepath.Join(root, iommuGroupsPath, group, "devices"))
 	if err != nil {
-		klog.V(3).Infof("Cannot read the devices of IOMMU group %s: %v", group, err)
+		logger.V(3).Info("Cannot read the devices of the IOMMU group", "iommuGroup", group, "err", err)
 		return "", false
 	}
 	for _, device := range devices {
@@ -253,7 +256,8 @@ func tpuGenerationOfIOMMUGroup(root, group string) (string, bool) {
 		subsystem, _ := os.ReadFile(filepath.Join(devicePath, "subsystem_device"))
 		gen, ok := tpuGenerationFromPCIIDs(deviceID, strings.TrimSpace(string(subsystem)))
 		if !ok {
-			klog.V(3).Infof("Google PCI device %s in IOMMU group %s has an unrecognized device id %s, assuming it is a TPU of an unknown generation; add it to tpuGenerationFromPCIIDs if it is not", device.Name(), group, deviceID)
+			logger.V(3).Info("Google PCI device has an unrecognized device id, assuming it is a TPU of an unknown generation; add it to tpuGenerationFromPCIIDs if it is not",
+				"pciDevice", device.Name(), "iommuGroup", group, "deviceID", deviceID)
 		}
 		return gen, true
 	}
