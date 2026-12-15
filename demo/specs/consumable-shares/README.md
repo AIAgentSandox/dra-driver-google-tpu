@@ -54,7 +54,7 @@ It is *not* a way to run two concurrent jobs on one node.
 Install the driver with sharing enabled:
 
 ```bash
-helm upgrade -i dra-driver-google-tpu deployments/helm/dra-driver-google-tpu \
+./demo/scripts/install-dra-driver.sh \
   --set featureGates.ConsumableShares=true \
   --set consumableShares=2
 ```

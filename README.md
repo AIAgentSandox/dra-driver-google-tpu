@@ -444,7 +444,7 @@ The `ConsumableShares` feature gate lets several claims be allocated the same
 chips:
 
 ```bash
-helm upgrade -i dra-driver-google-tpu deployments/helm/dra-driver-google-tpu \
+./demo/scripts/install-dra-driver.sh \
   --set featureGates.ConsumableShares=true \
   --set consumableShares=2      # or "unlimited"
 ```
