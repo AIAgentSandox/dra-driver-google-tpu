@@ -146,9 +146,11 @@ type tpuGenerationFamily struct {
 // /sys/bus/pci/devices/<addr>/device on a host with the chip, or in Google's
 // own tpu-info tool, the closest thing to an authoritative source for these
 // ids: https://github.com/AI-Hypercomputer/cloud-accelerator-diagnostics/blob/main/tpu_info/tpu_info/device.py
-// Then fill in its properties here, and check that AcceleratorGen can parse
-// its accelerator label: pastAcceleratorRegex (topology.go) only accepts
-// "tpu-v<digits>…", so a name like tpu-v7x-… needs that regex edited too.
+// Then fill in its properties here, with name set to what AcceleratorGen
+// returns for its accelerator label. New-style labels such as "tpu7x" match
+// acceleratorRegex (topology.go) and are returned verbatim, so name must equal
+// the label; only past-style "tpu-v<N>-…" labels go through
+// pastAcceleratorRegex and are turned into a "v<N>…" name.
 var tpuGenerationFamilies = []tpuGenerationFamily{
 	// v2 shares this device id (subsystem 0x004e) but is not supported.
 	{pciDeviceID: "0x0027", pciSubsystemID: "0x004f", generations: []tpuGeneration{
@@ -168,7 +170,7 @@ var tpuGenerationFamilies = []tpuGenerationFamily{
 	{pciDeviceID: "0x006f", generations: []tpuGeneration{
 		{name: "v6e", coresPerChip: 1, wrap: wrapLitePodRule, needsVfioContainerNode: true, tpuEnvPrefix: "v6e", acceleratorLabel: "tpu-v6e-slice"},
 	}},
-	// {pciDeviceID: "0x0076", ...}, // v7x (Ironwood), not yet supported by this driver.
+	// {pciDeviceID: "0x0076", generations: []tpuGeneration{{name: "tpu7x", ...}}}, // v7x (Ironwood), not yet supported by this driver.
 }
 
 // lookupTPUGeneration returns the generation named name (in the vocabulary
