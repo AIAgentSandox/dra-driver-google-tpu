@@ -36,8 +36,10 @@ include $(CURDIR)/common.mk
 CMDS := $(patsubst ./cmd/%/,%,$(sort $(dir $(wildcard ./cmd/*/))))
 CMD_TARGETS := $(patsubst %,cmd-%, $(CMDS))
 
-CHECK_TARGETS := lint helm-lint verify-boilerplate verify-go-modules verify-zizmor
-MAKE_TARGETS := binaries build check verify vendor fmt test test-e2e cmds coverage install.lint install.zizmor $(CHECK_TARGETS)
+# Every verify-* target defined in this Makefile; `make verify` runs them all, so
+# a new check joins it (and CI) by being named verify-<name>.
+VERIFY_TARGETS := $(shell sed -n 's/^\(verify-[A-Za-z0-9_.-]*\):.*/\1/p' $(MAKEFILE_LIST))
+MAKE_TARGETS := binaries build verify vendor fmt test test-e2e cmds coverage install.lint install.zizmor $(VERIFY_TARGETS)
 
 TARGETS := $(MAKE_TARGETS) $(CMD_TARGETS)
 
@@ -69,11 +71,9 @@ $(CMD_TARGETS): cmd-%:
 build:
 	GOOS=$(GOOS) go build ./...
 
-# Run the checks CI runs on a pull request, stopping at the first failure.
-# Unit tests are separate: make test.
-verify: $(CHECK_TARGETS)
-
-check: verify
+# Run every static check (the verify-* targets), stopping at the first failure;
+# `make -k verify` runs them all. Unit tests are separate: make test.
+verify: $(VERIFY_TARGETS)
 
 # Update the vendor folder
 vendor:
@@ -88,10 +88,10 @@ fmt:
 	go list -f '{{.Dir}}' $(MODULE)/... \
 		| xargs gofmt -s -l -w
 
-lint: $(GOLANGCI_LINT)
+verify-lint: $(GOLANGCI_LINT)
 	$(GOLANGCI_LINT) run --timeout 5m ./...
 
-install.lint: $(GOLANGCI_LINT)
+install.verify-lint: $(GOLANGCI_LINT)
 
 $(GOLANGCI_LINT):
 	$(MKDIR) -p $(GOLANGCI_LINT_DIR)
@@ -102,7 +102,7 @@ $(GOLANGCI_LINT):
 	curl -sSfL -o $$BINDIR/install.sh $$URL/$$VERSION/install.sh && \
 	sh $$BINDIR/install.sh $$VERSION
 
-helm-lint:
+verify-helm:
 	$(HELM) lint --strict deployments/helm/dra-driver-google-tpu
 
 # Checks license headers against hack/boilerplate/boilerplate.<ext>.txt.

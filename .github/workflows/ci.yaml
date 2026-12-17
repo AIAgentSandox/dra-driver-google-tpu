@@ -15,24 +15,15 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
-# The `./` reusable workflows below are resolved by GitHub from the commit that
-# triggered the run, not from a checkout, so zizmor's self-repository finding
-# does not apply.
+env:
+  K8S_VERSION: "v1.37.0"
+  KIND_VERSION: "v0.32.0"
+
 jobs:
-  golang:
-    uses: ./.github/workflows/golang.yaml # zizmor: ignore[self-repository]
-
-  helm:
-    uses: ./.github/workflows/helm.yaml # zizmor: ignore[self-repository]
-
-  e2e:
-    uses: ./.github/workflows/e2e.yaml # zizmor: ignore[self-repository]
-
-  typos:
-    uses: ./.github/workflows/typos.yaml # zizmor: ignore[self-repository]
-
-  zizmor:
-    name: Zizmor
+  # Every static check: the Makefile's verify-* targets. -k runs them all, so
+  # one run reports every failing target.
+  verify:
+    name: Verify
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,5 +31,101 @@ jobs:
       with:
         persist-credentials: false
 
-    - name: Run zizmor
-      run: make verify-zizmor
+    - name: Install Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+
+    - name: Run make verify
+      run: make -k verify
+
+  test:
+    name: Unit Test
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      name: Checkout code
+      with:
+        persist-credentials: false
+
+    - name: Install Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+
+    # make test builds the module and the binaries before running the tests.
+    - name: Run make test
+      run: make test
+
+  typos:
+    name: Typos
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      name: Checkout code
+      with:
+        persist-credentials: false
+
+    - name: Check for typos
+      uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba # v1.53.0
+      with:
+        config: .typos.toml
+
+  e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      name: Checkout code
+      with:
+        persist-credentials: false
+
+    - name: Install kubectl and kind
+      run: |
+        TMP_DIR=$(mktemp -d)
+        curl -L "https://dl.k8s.io/${K8S_VERSION}/bin/linux/amd64/kubectl" -o "${TMP_DIR}/kubectl"
+        curl -Lo "${TMP_DIR}/kind" "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64"
+        sudo install -m 0755 "${TMP_DIR}/kubectl" /usr/local/bin/kubectl
+        sudo install -m 0755 "${TMP_DIR}/kind" /usr/local/bin/kind
+        rm -rf "${TMP_DIR}"
+
+    - name: Setup Bats and bats libs
+      id: setup-bats
+      uses: bats-core/bats-action@3566550e0f594451ac0f58fcbfdeca93aa29a45e # 4.1.0
+      with:
+        support-path: ${{ github.workspace }}/tests/test_helper/bats-support
+        assert-path: ${{ github.workspace }}/tests/test_helper/bats-assert
+
+    - name: Run e2e tests
+      shell: bash
+      env:
+        BATS_LIB_PATH: ${{ steps.setup-bats.outputs.lib-path }}
+        TERM: xterm
+      run: make test-e2e
+
+    - name: Upload logs
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kind-logs-${{ github.run_id }}
+        path: ./_artifacts
+
+  # The one check to mark as required in branch protection: it passes only when
+  # every job above succeeded, so jobs can be added or renamed here without
+  # touching the repository settings. A new job must be added to needs.
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [verify, test, typos, e2e]
+    runs-on: ubuntu-latest
+    steps:
+    - name: Check job results
+      env:
+        RESULTS: ${{ join(needs.*.result, ' ') }}
+      run: |
+        for r in $RESULTS; do
+          if [ "$r" != success ]; then
+            echo "a required job ended with: $r ($RESULTS)" >&2
+            exit 1
+          fi
+        done

@@ -1,5 +1,5 @@
 # Configuration for https://github.com/crate-ci/typos, run in CI by
-# .github/workflows/typos.yaml.
+# the typos job of .github/workflows/ci.yaml.
 
 [files]
 extend-exclude = [
