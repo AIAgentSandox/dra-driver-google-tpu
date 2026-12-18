@@ -168,7 +168,7 @@ func (d *driver) buildSlice() resourceslice.Slice {
 	for _, dev := range resourceSlice.Devices {
 		names = append(names, dev.Name)
 	}
-	klog.V(4).Info("Publishing devices", "devices", names)
+	klog.V(4).InfoS("Publishing devices", "devices", names)
 
 	return resourceSlice
 }
